@@ -1,15 +1,43 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Users, UserCog, CalendarCheck, CreditCard, TrendingUp, BookOpen } from "lucide-react";
-import { formatCurrency } from "@/lib/utils";
+"use client";
 
-const stats = [
-  { title: "Total Students", value: "1,234", icon: Users, change: "+12%" },
-  { title: "Total Staff", value: "89", icon: UserCog, change: "+3%" },
-  { title: "Attendance Today", value: "94.2%", icon: CalendarCheck, change: "+2.1%" },
-  { title: "Revenue", value: formatCurrency(2450000), icon: CreditCard, change: "+18%" },
-];
+import * as React from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Users, UserCog, CalendarCheck, CreditCard } from "lucide-react";
+import Link from "next/link";
+
+interface Stats { students: number; staff: number; pendingInvoices: number; attendanceRecords: number }
 
 export default function DashboardPage() {
+  const [stats, setStats] = React.useState<Stats | null>(null);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    (async () => {
+      try {
+        const res = await fetch("/api/stats", { headers: { "x-institution-id": localStorage.getItem("educore-institution") ?? "" } });
+        if (!res.ok) {
+          const body = await res.json().catch(() => null);
+          throw new Error(body?.error?.message ?? "Could not load dashboard data");
+        }
+        const body = await res.json();
+        setStats(body.data);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "Could not load dashboard data");
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  const cards = [
+    { title: "Total Students", value: stats?.students, icon: Users, href: "/students" },
+    { title: "Total Staff", value: stats?.staff, icon: UserCog, href: "/staff" },
+    { title: "Attendance Records", value: stats?.attendanceRecords, icon: CalendarCheck, href: "/attendance" },
+    { title: "Pending Invoices", value: stats?.pendingInvoices, icon: CreditCard, href: "/finance" },
+  ];
+
   return (
     <div className="space-y-6">
       <div>
@@ -17,49 +45,45 @@ export default function DashboardPage() {
         <p className="text-muted-foreground">Welcome back. Here&apos;s what&apos;s happening at your institution.</p>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        {stats.map((stat) => (
-          <Card key={stat.title}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">{stat.title}</CardTitle>
-              <stat.icon className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{stat.value}</div>
-              <p className="text-xs text-muted-foreground"><span className="text-emerald-600">{stat.change}</span> from last month</p>
-            </CardContent>
-          </Card>
+      {error && (
+        <Card>
+          <CardContent className="py-6">
+            <p className="text-sm text-muted-foreground">{error}. Connect your institution to see live data.</p>
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {cards.map((card) => (
+          <Link key={card.title} href={card.href}>
+            <Card className="transition-colors hover:border-primary/50">
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium">{card.title}</CardTitle>
+                <card.icon className="h-4 w-4 text-muted-foreground" />
+              </CardHeader>
+              <CardContent>
+                {loading ? <Skeleton className="h-8 w-16" /> : <div className="text-2xl font-bold">{card.value ?? "—"}</div>}
+              </CardContent>
+            </Card>
+          </Link>
         ))}
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader><CardTitle>Recent Activity</CardTitle></CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {[
-                { text: "New student enrolled: John Doe", time: "2 hours ago" },
-                { text: "Fee payment received: ₦45,000", time: "4 hours ago" },
-                { text: "Exam results published: Mathematics", time: "1 day ago" },
-                { text: "Staff meeting scheduled", time: "2 days ago" },
-              ].map((item, i) => (
-                <div key={i} className="flex items-center justify-between border-b pb-3 last:border-0 last:pb-0">
-                  <p className="text-sm">{item.text}</p>
-                  <span className="text-xs text-muted-foreground">{item.time}</span>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>Quick Actions</CardTitle></CardHeader>
-          <CardContent className="grid grid-cols-2 gap-2">
-            {["Add Student", "Mark Attendance", "Create Invoice", "View Reports"].map((action) => (
-              <button key={action} className="rounded-lg border p-3 text-sm hover:bg-muted">{action}</button>
-            ))}
-          </CardContent>
-        </Card>
-      </div>
+      <Card>
+        <CardHeader><CardTitle>Quick Actions</CardTitle></CardHeader>
+        <CardContent className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {[
+            { label: "Add Student", href: "/students" },
+            { label: "Mark Attendance", href: "/attendance" },
+            { label: "Create Invoice", href: "/finance" },
+            { label: "View Reports", href: "/reports" },
+          ].map((action) => (
+            <Link key={action.label} href={action.href} className="rounded-lg border p-3 text-center text-sm transition-colors hover:bg-muted">
+              {action.label}
+            </Link>
+          ))}
+        </CardContent>
+      </Card>
     </div>
   );
 }
